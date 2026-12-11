@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,13 +29,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -128,7 +126,7 @@ private fun FourMatch(app: FootballApp, mode: Mode, session: FourSession, leave:
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = leave) { Text("‹  Games") }
+                    NavButton("‹  Games", onClick = leave)
                     Text(if (online) "Two phones" else "Same phone",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                         textAlign = TextAlign.End)
@@ -197,22 +195,20 @@ private fun FourResult(winner: Int?, ready: Boolean, session: FourSession, mode:
 private fun FourRematch(session: FourSession, mode: Mode) {
     val stage = session.offer
     if (mode == Mode.LOCAL || stage == RematchTalk.Stage.CHOOSING) {
-        if (session.declined) Text("Your opponent declined the rematch.")
-        Button(onClick = session::rematch, modifier = Modifier.fillMaxWidth()) {
-            Text(if (mode == Mode.LOCAL) "Play again" else "Offer rematch")
-        }
+        if (session.declined) Text("Your opponent declined the rematch.", color = MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.SemiBold)
+        PrimaryButton(if (mode == Mode.LOCAL) "Play again" else "Offer rematch", onClick = session::rematch)
     } else if (stage == RematchTalk.Stage.INCOMING) {
         Text("Your opponent offered a rematch.", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = session::rematch, modifier = Modifier.weight(1f)) { Text("Accept") }
-            OutlinedButton(onClick = session::declineOrCancel, modifier = Modifier.weight(1f)) { Text("Decline") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryButton("Accept", onClick = session::rematch, modifier = Modifier.weight(1f))
+            OutlineButton("Decline", onClick = session::declineOrCancel,
+                modifier = Modifier.weight(1f).heightIn(min = 60.dp), danger = true)
         }
     } else if (stage != null) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (stage == RematchTalk.Stage.OFFERED) "Rematch offered" else "Starting rematch…",
-                modifier = Modifier.weight(1f))
-            TextButton(onClick = session::declineOrCancel) { Text("Cancel") }
-        }
+        Text(if (stage == RematchTalk.Stage.OFFERED) "Rematch offered. Waiting for your opponent…" else "Starting rematch…",
+            fontWeight = FontWeight.SemiBold)
+        OutlineButton("Cancel", onClick = session::declineOrCancel, modifier = Modifier.fillMaxWidth(), danger = true)
     }
 }
 

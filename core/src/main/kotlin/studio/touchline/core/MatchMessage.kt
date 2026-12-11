@@ -40,12 +40,23 @@ sealed interface MatchMessage {
         val replyTo: Int = -1,
     ) : MatchMessage
     @Serializable data object FourSync : MatchMessage
+
+    /** The turn-based games (Tic-Tac-Toe, Dots and Boxes, Reversi) share these. A move is a number the game defines. */
+    @Serializable data class TurnMove(val matchId: String, val ply: Int, val move: Int) : MatchMessage
+    @Serializable data class TurnState(
+        val matchId: String,
+        val round: Int,
+        val moves: List<Int>,
+        val replyTo: Int = -1,
+    ) : MatchMessage
+    @Serializable data object TurnSync : MatchMessage
 }
 
 @OptIn(ExperimentalSerializationApi::class)
 object MatchProtocol {
     const val VERSION = 4
     private const val MAX_BYTES = 4096
+    private const val TURN_MAX_MOVES = 64
     private val json = Json { classDiscriminator = "kind" }
 
     fun encode(message: MatchMessage): ByteArray = when (message) {
@@ -64,6 +75,9 @@ object MatchProtocol {
         is MatchMessage.FourMove -> binary(11, MatchMessage.FourMove.serializer(), message)
         is MatchMessage.FourState -> binary(12, MatchMessage.FourState.serializer(), message)
         MatchMessage.FourSync -> byteArrayOf(13)
+        is MatchMessage.TurnMove -> binary(14, MatchMessage.TurnMove.serializer(), message)
+        is MatchMessage.TurnState -> binary(15, MatchMessage.TurnState.serializer(), message)
+        MatchMessage.TurnSync -> byteArrayOf(16)
     }
 
     private fun <T> binary(tag: Byte, serializer: KSerializer<T>, data: T): ByteArray =
@@ -90,6 +104,9 @@ object MatchProtocol {
                     11 -> ProtoBuf.decodeFromByteArray(MatchMessage.FourMove.serializer(), body)
                     12 -> ProtoBuf.decodeFromByteArray(MatchMessage.FourState.serializer(), body)
                     13 -> if (body.isEmpty()) MatchMessage.FourSync else return null
+                    14 -> ProtoBuf.decodeFromByteArray(MatchMessage.TurnMove.serializer(), body)
+                    15 -> ProtoBuf.decodeFromByteArray(MatchMessage.TurnState.serializer(), body)
+                    16 -> if (body.isEmpty()) MatchMessage.TurnSync else return null
                     else -> return null
                 }
             }
@@ -117,6 +134,13 @@ object MatchProtocol {
                 message.replyTo in -1 until FourPosition.SIZE &&
                 FourPosition.replay(message.round % 2, message.moves) != null
             MatchMessage.FourSync -> true
+            // Which moves are legal depends on the game, so the session replays them. This only bounds the sizes.
+            is MatchMessage.TurnMove -> validId(message.matchId) && message.ply in 0 until TURN_MAX_MOVES &&
+                message.move in 0 until TURN_MAX_MOVES
+            is MatchMessage.TurnState -> validId(message.matchId) && message.round in 0..1_000_000 &&
+                message.replyTo in -1 until TURN_MAX_MOVES && message.moves.size <= TURN_MAX_MOVES &&
+                message.moves.all { it in 0 until TURN_MAX_MOVES }
+            MatchMessage.TurnSync -> true
             is MatchMessage.Presence, MatchMessage.Leave -> true
         }
         return message.takeIf { valid }

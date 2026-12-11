@@ -28,17 +28,33 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import studio.touchline.core.DotsAndBoxes
 import studio.touchline.core.MatchMessage
 import studio.touchline.core.MatchProtocol
+import studio.touchline.core.Reversi
+import studio.touchline.core.TicTacToe
+import studio.touchline.core.TurnRules
 
 enum class Mode { LOCAL, HOST, GUEST }
 
-enum class Game(val title: String, val room: String? = null, val service: String? = null) {
+enum class Game(
+    val title: String,
+    val room: String? = null,
+    val service: String? = null,
+    /** Set for the turn-based games that share [TurnSession] and [TurnActivity]. */
+    val rules: TurnRules? = null,
+) {
     FOOTBALL("Street Football", "Pitch", "studio.touchline.football.match"),
     FOUR("Four in a Row", "Board", "studio.touchline.four.match"),
+    TICTACTOE("Tic-Tac-Toe", "Grid", "studio.touchline.tictactoe.match", TicTacToe),
+    DOTS("Dots and Boxes", "Boxes", "studio.touchline.dots.match", DotsAndBoxes),
+    REVERSI("Reversi", "Discs", "studio.touchline.reversi.match", Reversi),
     COURIER("Pulse Courier");
 
     val supportsNearby: Boolean get() = service != null
+
+    /** Board games deliver their messages through [NearbyLink.boardMessages] instead of a render loop. */
+    val isBoardGame: Boolean get() = this != FOOTBALL && supportsNearby
 }
 enum class LinkStatus { IDLE, LOOKING, REQUESTING, VERIFY, CONNECTED, RECOVERING, CLOSED }
 
@@ -317,7 +333,7 @@ class NearbyLink(private val context: Context) {
                     incoming.poll()
                     incoming.offer(message)
                 }
-                if (game == Game.FOUR) mutableMessages.value++
+                if (game.isBoardGame) mutableMessages.value++
             }
         }
 

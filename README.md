@@ -33,6 +33,8 @@ Install `app/build/outputs/apk/debug/app-debug.apk` on both phones for testing. 
 | `app/.../MatchScene.kt` | libGDX rendering, match HUD and effects |
 | `app/.../MatchTouch.kt` | Per-player multitouch controls and shot charging |
 | `app/.../MatchController.kt` | Shared match lifecycle, host snapshots, guest input and rematches |
+| `app/.../TurnActivity.kt`, `TurnSession.kt` | Tic-Tac-Toe, Dots and Boxes and Reversi: one screen and one Nearby session for every turn-based game |
+| `core/.../TurnGame.kt` | Rules for those three games as immutable positions rebuilt by replaying a move list |
 | `app/.../NearbyLink.kt` | Host discovery, pairing, disconnect recovery and message transport |
 | `core/.../FourPosition.kt` and `app/.../FourSession.kt` | Four in a Row rules and authoritative, turn-based multiplayer |
 | `core/.../CourierRun.kt` and `app/.../CourierActivity.kt` | Pulse Courier track generation, scoring and solo play screen |

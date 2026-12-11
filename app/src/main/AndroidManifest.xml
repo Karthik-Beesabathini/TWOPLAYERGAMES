@@ -25,6 +25,7 @@
             android:screenOrientation="portrait"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
         <activity android:name=".FourActivity" android:exported="false" />
+        <activity android:name=".TurnActivity" android:exported="false" />
         <activity android:name=".CourierActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

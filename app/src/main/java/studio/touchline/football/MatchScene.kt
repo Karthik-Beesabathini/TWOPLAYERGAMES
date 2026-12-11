@@ -429,10 +429,13 @@ class MatchScene(
         } else {
             rounded(RAIL, 148f, 48f, 64f, 24f, 7f)
         }
-        rounded(RAIL, 155f, if (top) 690f else 8f, 50f, 22f, 8f)
-        val pauseY = if (top) 697f else 14f
-        fill(CREAM, 176f, pauseY, 2.8f, 8f)
-        fill(CREAM, 181f, pauseY, 2.8f, 8f)
+        val pillY = if (top) 689f else 7f
+        rounded(NET_LINES, 150f, pillY, 60f, 24f, 9f)
+        rounded(RAIL, 151.5f, pillY + 1.5f, 57f, 21f, 8f)
+        // The top player's label is drawn rotated, so its bars sit at the mirrored x.
+        val bars = if (top) 191.7f else 160f
+        fill(CREAM, bars, pillY + 7f, 2.8f, 10f)
+        fill(CREAM, bars + 5.5f, pillY + 7f, 2.8f, 10f)
     }
 
     private fun drawOnlineScoreboard(frame: Frame?) {
@@ -504,6 +507,7 @@ class MatchScene(
     private fun drawPlayerLabels(slot: Int, frame: Frame?) {
         val close = frame?.phase == Phase.PLAY && inRange(slot)
         text("MOVE", 78f, 14f, 10f, MUTED)
+        text("PAUSE", 190f, 19f, 8.5f, CREAM)
         text("KICK", 282f, 61f, 21f, if (close) INK else playerColor(slot))
         text(if (controls[slot].charge > 0f) "RELEASE TO SHOOT" else "HOLD FOR POWER", 282f, 14f, 10f, MUTED)
     }
@@ -519,7 +523,10 @@ class MatchScene(
         val alternate: String = "Leave match",
         val secondary: (() -> Unit)? = null,
         val stepper: Stepper? = null,
-    )
+    ) {
+        /** Leaving or declining is drawn in coral so it cannot be mistaken for the main action. */
+        val danger: Boolean get() = alternate in DANGEROUS
+    }
 
     private fun lengthLabel(seconds: Int) = when {
         seconds < 120 -> "$seconds s"
@@ -585,11 +592,20 @@ class MatchScene(
         rounded(NET_LINES, 37f, 224f, 286f, 256f + lift, 18f)
         rounded(HEADER, 39f, 226f, 282f, 252f + lift, 17f)
         rounded(LIME, 154f, 452f + lift, 52f, 4f, 2f)
-        if (overlay.action != null) rounded(if (overlay.primary == null) NET_LINES else LIME, 62f, 294f, 236f, 43f, 12f)
-        if (overlay.secondary != null) rounded(RAIL, 62f, 243f, 236f, 43f, 12f)
+        if (overlay.action != null) {
+            if (overlay.primary != null) rounded(DARK_LIME, 62f, 291f, 236f, 43f, 12f)
+            rounded(if (overlay.primary == null) NET_LINES else LIME, 62f, 294f, 236f, 43f, 12f)
+        }
+        if (overlay.secondary != null) {
+            rounded(if (overlay.danger) CORAL else NET_LINES, 62f, 243f, 236f, 43f, 12f)
+            rounded(RAIL, 63.5f, 244.5f, 233f, 40f, 11f)
+        }
         if (overlay.stepper != null) {
-            rounded(RAIL, 62f, STEPPER_BOTTOM, 48f, STEPPER_TOP - STEPPER_BOTTOM, 10f)
-            rounded(RAIL, 250f, STEPPER_BOTTOM, 48f, STEPPER_TOP - STEPPER_BOTTOM, 10f)
+            val height = STEPPER_TOP - STEPPER_BOTTOM
+            for (x in listOf(62f, 250f)) {
+                rounded(LIME, x, STEPPER_BOTTOM, 48f, height, 10f)
+                rounded(RAIL, x + 1.5f, STEPPER_BOTTOM + 1.5f, 45f, height - 3f, 9f)
+            }
         }
         shapes.end()
         batch.begin()
@@ -599,12 +615,13 @@ class MatchScene(
         font.draw(batch, overlay.caption, 59f, 380f + lift, 242f, Align.center, true)
         overlay.stepper?.let {
             val middle = (STEPPER_BOTTOM + STEPPER_TOP) / 2
-            text("-", 86f, middle, 26f, CREAM)
+            text("-", 86f, middle, 26f, LIME)
             text(it.label, 180f, middle, 21f, CREAM)
-            text("+", 274f, middle, 26f, CREAM)
+            text("+", 274f, middle, 26f, LIME)
+            text("MATCH LENGTH", 180f, STEPPER_TOP + 9f, 8.5f, MUTED)
         }
         overlay.action?.let { text(it, 180f, 316f, 21f, if (overlay.primary == null) CREAM else INK) }
-        if (overlay.secondary != null) text(overlay.alternate, 180f, 265f, 19f, CREAM)
+        if (overlay.secondary != null) text(overlay.alternate, 180f, 265f, 19f, if (overlay.danger) CORAL else CREAM)
         batch.end()
     }
 
@@ -669,6 +686,7 @@ class MatchScene(
         const val STEPPER_BOTTOM = 345f
         const val STEPPER_TOP = 381f
         const val STEPPER_LIFT = 56f
+        val DANGEROUS = setOf("Leave match", "Decline", "Cancel pairing")
         val CIRCLE = Array(33) { segment ->
             val angle = segment * PI.toFloat() / 16
             Vector2(cos(angle), sin(angle))

@@ -24,12 +24,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -180,12 +178,12 @@ private fun CourierScreen(app: FootballApp, session: CourierSession, leave: () -
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = leave) { Text("‹  Games") }
+                    NavButton("‹  Games", onClick = leave)
                     if (compact) {
                         Text(Game.COURIER.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     }
                     if (phase == CourierSession.Phase.RUNNING) {
-                        TextButton(onClick = session::pause) { Text("Pause") }
+                        NavButton("Pause", onClick = session::pause)
                     }
                 }
                 if (!compact) {
@@ -275,13 +273,11 @@ private fun CourierPanel(phase: CourierSession.Phase, score: Int, compact: Boole
             } else if (phase == CourierSession.Phase.ENDED) {
                 Text("$score points", color = Signal, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
-            Button(onClick = action, modifier = Modifier.fillMaxWidth()) {
-                Text(when (phase) {
-                    CourierSession.Phase.PAUSED -> "Resume"
-                    CourierSession.Phase.ENDED -> "Play again"
-                    else -> "Start run"
-                })
-            }
+            PrimaryButton(when (phase) {
+                CourierSession.Phase.PAUSED -> "Resume"
+                CourierSession.Phase.ENDED -> "Play again"
+                else -> "Start run"
+            }, onClick = action)
         }
     }
 }

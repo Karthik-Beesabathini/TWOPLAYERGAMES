@@ -122,6 +122,13 @@ class FootballApp : Application() {
         ))
     }
 
+    /** A finished turn-based game. The scores are discs or boxes where the game counts them, otherwise 1 for the winner. */
+    fun saveTurn(game: Game, matchId: String, mode: Mode, scores: List<Int>, winner: Int?) = scope.launch {
+        database.results().record(MatchResult(
+            matchId, System.currentTimeMillis(), mode.name, scores[0], scores[1], winner ?: -1, game.name,
+        ))
+    }
+
     private object AddGameToResults : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE match_results ADD COLUMN game TEXT NOT NULL DEFAULT 'FOOTBALL'")

@@ -21,8 +21,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,16 +31,16 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
@@ -71,6 +69,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontFamily
@@ -87,12 +86,16 @@ private val Coral = Color(0xffff957c)
 private val Dark = darkColorScheme(
     primary = Lime, onPrimary = Ink, background = Ink, surface = Color(0xff1c2034),
     onBackground = Color(0xfff5f3ff), onSurface = Color(0xfff5f3ff),
-    onSurfaceVariant = Color(0xffbabdd2), outline = Color(0xff5b6082),
+    onSurfaceVariant = Color(0xffbabdd2), outline = Color(0xff7a80a6),
+    primaryContainer = Color(0xff35401c), onPrimaryContainer = Color(0xfff1ffc4),
+    error = Coral, onError = Ink,
 )
 private val Light = lightColorScheme(
     primary = Color(0xff373890), onPrimary = Color.White, background = Color(0xfff7f7fd),
     surface = Color(0xffececf8), onBackground = Ink, onSurface = Ink,
     onSurfaceVariant = Color(0xff505473), outline = Color(0xff7b80a0),
+    primaryContainer = Color(0xffdcdcff), onPrimaryContainer = Color(0xff1c1d5c),
+    error = Color(0xffb3261e), onError = Color.White,
 )
 
 class MainActivity : ComponentActivity() {
@@ -115,6 +118,11 @@ class MainActivity : ComponentActivity() {
             }
             Game.FOUR -> {
                 startActivity(Intent(this, FourActivity::class.java).putExtra(MatchActivity.MODE, mode.name))
+                return
+            }
+            Game.TICTACTOE, Game.DOTS, Game.REVERSI -> {
+                startActivity(Intent(this, TurnActivity::class.java)
+                    .putExtra(MatchActivity.MODE, mode.name).putExtra(TurnActivity.GAME, game.name))
                 return
             }
             Game.FOOTBALL -> Unit
@@ -216,12 +224,15 @@ private fun Shell(app: FootballApp, missingPermissions: () -> Array<String>, lau
                     Text("TOUCHLINE", color = MaterialTheme.colorScheme.primary,
                         fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
                         fontSize = 16.sp, letterSpacing = 3.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { screen = "settings" }) { Text("Settings") }
+                    NavButton("Settings", onClick = { screen = "settings" })
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Game.entries.forEach { item ->
-                        FilterChip(selected = game == item, onClick = { gameName = item.name },
-                            label = { Text(item.title) })
+                Game.entries.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { item ->
+                            GameTile(item, selected = game == item, onClick = { gameName = item.name },
+                                modifier = Modifier.weight(1f))
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 when (game) {
@@ -230,6 +241,7 @@ private fun Shell(app: FootballApp, missingPermissions: () -> Array<String>, lau
                         CourierCover(best)
                     }
                     Game.FOUR -> FourCover()
+                    Game.TICTACTOE, Game.DOTS, Game.REVERSI -> TurnCover(game)
                     Game.FOOTBALL -> {
                         Cover()
                         DurationPicker(preset, custom, typedTime, selection,
@@ -239,47 +251,45 @@ private fun Shell(app: FootballApp, missingPermissions: () -> Array<String>, lau
                         )
                     }
                 }
-                Button(
+                PrimaryButton(
+                    label = if (game.supportsNearby) "Play on this phone" else "Play solo",
+                    hint = if (game.supportsNearby) "Two players, one screen" else "Beat your best run",
                     onClick = { selection?.let { launch(game, Mode.LOCAL, it) } },
                     enabled = selection != null,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 15.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (game.supportsNearby) "Play on this phone" else "Play solo",
-                            fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                            modifier = Modifier.weight(1f))
-                        Text("→", fontSize = 22.sp)
+                )
+                if (game.supportsNearby) {
+                    SectionLabel("Or play on two phones")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlineButton(
+                            label = "Host nearby", hint = "Start a room",
+                            onClick = { selection?.let { hostDuration = it; enter(Mode.HOST) } },
+                            enabled = selection != null,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlineButton(
+                            label = "Join nearby", hint = "Find a friend's room",
+                            onClick = { enter(Mode.GUEST) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
-                if (game.supportsNearby) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { selection?.let { hostDuration = it; enter(Mode.HOST) } },
-                        enabled = selection != null,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
-                    ) { Text("Host nearby") }
-                    OutlinedButton(
-                        onClick = { enter(Mode.GUEST) }, shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
-                    ) { Text("Join nearby") }
-                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.33f))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { screen = "how" }) { Text("How to play") }
-                    if (game.supportsNearby) TextButton(onClick = { screen = "history" }) { Text("Match history") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlineButton("How to play", onClick = { screen = "how" }, modifier = Modifier.weight(1f))
+                    if (game.supportsNearby) OutlineButton("Match history", onClick = { screen = "history" },
+                        modifier = Modifier.weight(1f))
                 }
             } else {
-                TextButton(onClick = ::goHome) { Text("←  Home") }
+                NavButton("‹  Home", onClick = ::goHome)
                 when (screen) {
                     "lobby" -> Lobby(link, game, Mode.valueOf(pending), hostDuration, permissionDenied,
-                        retry = { enter(Mode.valueOf(pending)) }, app.nearby)
+                        retry = { enter(Mode.valueOf(pending)) }, cancel = ::goHome, app.nearby)
                     "settings" -> Settings(app)
                     "history" -> History(app, game)
                     "how" -> when (game) {
                         Game.COURIER -> CourierInstructions()
                         Game.FOUR -> FourInstructions()
+                        Game.TICTACTOE, Game.DOTS, Game.REVERSI -> TurnInstructions(game)
                         Game.FOOTBALL -> Instructions()
                     }
                 }
@@ -293,7 +303,7 @@ private fun Cover() {
     val violet = Color(0xff4945ab)
     val paper = Color(0xfff7f5ff)
     Box(
-        Modifier.fillMaxWidth().height(232.dp).clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(Color(0xff171735), Color(0xff31296b), Color(0xff1b1c4c)))),
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -344,29 +354,55 @@ private fun DurationPicker(
     onPreset: (Int) -> Unit, onCustom: () -> Unit, onTime: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Match length", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(45, 90).forEach { seconds ->
-                    FilterChip(selected = !custom && seconds == preset, onClick = { onPreset(seconds) },
-                        label = { Text("$seconds s") })
-                }
-                FilterChip(selected = custom, onClick = onCustom, label = { Text("Custom") })
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Match length")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(45, 90).forEach { seconds ->
+                ChoiceTile("$seconds s", selected = !custom && seconds == preset, onClick = { onPreset(seconds) },
+                    modifier = Modifier.weight(1f))
             }
-            if (custom) OutlinedTextField(
-                value = typedTime,
-                onValueChange = { onTime(it.filter { char -> char in '0'..'9' }.take(3)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Seconds") },
-                supportingText = { Text("${MatchLength.MIN}–${MatchLength.MAX} seconds") },
-                isError = typedTime.isNotEmpty() && selection == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-            )
+            ChoiceTile("Custom", selected = custom, onClick = onCustom, modifier = Modifier.weight(1f))
         }
+        if (custom) OutlinedTextField(
+            value = typedTime,
+            onValueChange = { onTime(it.filter { char -> char in '0'..'9' }.take(3)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Seconds") },
+            supportingText = { Text("${MatchLength.MIN}–${MatchLength.MAX} seconds") },
+            isError = typedTime.isNotEmpty() && selection == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        )
+    }
+}
+
+/** A game on the home screen: two short title lines and who it is for. */
+@Composable
+private fun GameTile(game: Game, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val (title, who) = when (game) {
+        Game.FOOTBALL -> "Street\nFootball" to "2 players"
+        Game.FOUR -> "Four in\na Row" to "2 players"
+        Game.COURIER -> "Pulse\nCourier" to "Solo"
+        Game.TICTACTOE -> "Tic-Tac-\nToe" to "2 players"
+        Game.DOTS -> "Dots and\nBoxes" to "2 players"
+        Game.REVERSI -> "Reversi\n" to "2 players"
+    }
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.heightIn(min = 84.dp).clip(shape)
+            .background(if (selected) scheme.primaryContainer else scheme.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outline.copy(alpha = .6f), shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 17.sp,
+            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Text(if (selected) "✓ $who" else who, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = if (selected) scheme.primary else scheme.onSurfaceVariant)
     }
 }
 
@@ -375,25 +411,28 @@ private fun PageTitle(text: String) = Text(text, style = MaterialTheme.typograph
     fontWeight = FontWeight.Black)
 
 @Composable
-private fun Lobby(state: LinkState, game: Game, mode: Mode, duration: Int, denied: Boolean, retry: () -> Unit, nearby: NearbyLink) {
+private fun Lobby(
+    state: LinkState, game: Game, mode: Mode, duration: Int, denied: Boolean,
+    retry: () -> Unit, cancel: () -> Unit, nearby: NearbyLink,
+) {
     PageTitle(if (mode == Mode.HOST) "Host nearby" else "Find a match")
     if (denied) {
         Text("Allow nearby permissions in Android Settings to connect to another phone.")
         val context = LocalContext.current
-        Button(onClick = {
+        PrimaryButton("Open Android Settings", onClick = {
             context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", context.packageName, null)))
-        }) { Text("Open Android Settings") }
-        TextButton(onClick = retry) { Text("Try again") }
+        })
+        OutlineButton("Try again", onClick = retry, modifier = Modifier.fillMaxWidth())
         return
     }
     if (state.status == LinkStatus.CLOSED) {
         Text(state.detail)
-        Button(onClick = retry) { Text("Try again") }
+        PrimaryButton("Try again", onClick = retry)
         return
     }
     if (state.status == LinkStatus.IDLE) {
-        Button(onClick = retry) { Text(if (mode == Mode.HOST) "Open nearby match" else "Find nearby matches") }
+        PrimaryButton(if (mode == Mode.HOST) "Open nearby match" else "Find nearby matches", onClick = retry)
         return
     }
     if (mode == Mode.HOST) {
@@ -410,13 +449,15 @@ private fun Lobby(state: LinkState, game: Game, mode: Mode, duration: Int, denie
         if (state.rooms.isEmpty()) Text("Looking for a host. Keep both phones on this screen.")
         if (game == Game.FOOTBALL) Text("The host sets the match length.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.rooms.forEach { room ->
-            OutlinedButton(onClick = { nearby.join(room) }, modifier = Modifier.fillMaxWidth(),
-                enabled = state.status == LinkStatus.LOOKING) { Text(room.label) }
+            OutlineButton(room.label, onClick = { nearby.join(room) }, modifier = Modifier.fillMaxWidth(),
+                hint = "Tap to join", enabled = state.status == LinkStatus.LOOKING)
         }
     }
     if (state.detail.isNotBlank()) Text(state.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text("Turn on Bluetooth and Wi-Fi on both phones.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlineButton(if (mode == Mode.HOST) "Close room" else "Stop searching", onClick = cancel,
+        modifier = Modifier.fillMaxWidth(), danger = true)
     PairingDialog(state, nearby)
 }
 
@@ -428,8 +469,16 @@ internal fun PairingDialog(state: LinkState, nearby: NearbyLink) {
             title = { Text("Confirm pairing") },
             text = { Text("Both phones should show this code.\n\n$code",
                 fontWeight = FontWeight.Medium, fontSize = 18.sp) },
-            confirmButton = { TextButton(onClick = nearby::confirm) { Text("Code matches") } },
-            dismissButton = { TextButton(onClick = nearby::decline) { Text("Cancel") } },
+            confirmButton = {
+                Button(onClick = nearby::confirm, shape = RoundedCornerShape(12.dp)) {
+                    Text("Code matches", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = nearby::decline) {
+                    Text("Cancel", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
         )
     }
 }
@@ -450,20 +499,28 @@ private fun Settings(app: FootballApp) {
     ToggleRow("Match sounds", options.sound) { app.sound(it) }
     ToggleRow("Impact haptics", options.haptics) { app.haptics(it) }
     ToggleRow("Smooth rival motion", options.smoothing) { app.smoothing(it) }
-    HorizontalDivider()
-    Text("Appearance", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionLabel("Appearance")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("System", "Dark", "Light").forEach { theme ->
-            FilterChip(selected = options.theme == theme, onClick = { app.theme(theme) }, label = { Text(theme) })
+            ChoiceTile(theme, selected = options.theme == theme, onClick = { app.theme(theme) },
+                modifier = Modifier.weight(1f))
         }
     }
 }
 
 @Composable
 private fun ToggleRow(label: String, value: Boolean, changed: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+            .toggleable(value = value, role = Role.Switch, onValueChange = changed)
+            .heightIn(min = 60.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Switch(checked = value, onCheckedChange = changed)
+        Text(if (value) "ON" else "OFF", fontWeight = FontWeight.Black, fontSize = 12.sp,
+            color = if (value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = value, onCheckedChange = null)
     }
 }
 
